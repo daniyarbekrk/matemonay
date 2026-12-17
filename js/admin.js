@@ -48,6 +48,8 @@ const nkey = x => String(x || '').trim().toLowerCase();
 async function loadRoster() { try { const d = await be.store.get('m_app', 'roster'); return (d && d.students) || []; } catch (e) { return []; } }
 // account of a journal student: by rid, else by identical full name
 const accOf = (users, s) => users.find(u => u.rid === s.id) || users.find(u => !u.rid && nkey(u.name) === nkey(s.name));
+/* demo accounts: a roster student who is NOT marked as a math student (e.g. the teacher's own test login) is never counted in class stats, journal sync, MatemOnay lines or error sheets */
+const isDemo = (roster, u) => { const rid = ridOf(roster, u); const s = rid && roster.find(r => r.id === rid); return !!(s && s.math === false); };
 const ridOf = (roster, u) => u ? (u.rid && roster.some(r => r.id === u.rid) ? u.rid : (roster.find(r => nkey(r.name) === nkey(u.name)) || {}).id) : undefined;
 
 async function makeAccounts(entries, users) {
@@ -180,8 +182,9 @@ async function testsTab() {
   async function closeTest(t) {
     if (!confirm('«' + t.title + '» тестін жабасыз ба? Одан кейін оқушылар нәтиже мен дұрыс жауаптарды көреді, жаңа жауап қабылданбайды.')) return;
     try {
-      const [subs, k] = await Promise.all([be.listSubs(t.id), be.getKey(t.id)]);
-      const scs = subs.map(s => scoreKey(k.key, s.a).total);
+      const [subs, k, cUsers, cRoster] = await Promise.all([be.listSubs(t.id), be.getKey(t.id), be.listUsers(), loadRoster()]);
+      const cBy = {}; cUsers.forEach(u => cBy[u.uid] = u);
+      const scs = subs.filter(s => !isDemo(cRoster, cBy[s.uid])).map(s => scoreKey(k.key, s.a).total);
       const stats = {n: scs.length, avg: scs.length ? Math.round(10 * scs.reduce((a, b) => a + b, 0) / scs.length) / 10 : 0, max: maxFromKey(k.key)};
       await be.saveTest(t.id, {status: 'closed', stats, closedAt: Date.now()});
       let note = '';
@@ -209,6 +212,7 @@ async function syncToJournal(t) {
   for (const s of subs) {
     const u = byUid[s.uid], rid = ridOf(roster, u);
     if (!rid) { skipped.push(u ? u.name : s.uid); continue; }
+    if (isDemo(roster, u)) continue;
     add[rid] = {a: normAnswers(s.a), t: s.submittedAt || Date.now()}; n++;
   }
   const cur = (await be.store.get('m_results', t.mid)) || {};
@@ -285,20 +289,20 @@ async function resultsTab() {
   if (!ts.length) { shell(h('div', {class: 'card'}, h('p', {class: 'muted', style: 'margin:0'}, 'Әзірге тест жоқ.'))); return; }
   const cur = localStorage.getItem('mo_admin_tid');
   const t = ts.find(x => x.id === cur) || ts[0];
-  const [subs, starts, k, users] = await Promise.all([be.listSubs(t.id), be.listStarts(t.id), be.getKey(t.id), be.listUsers()]);
+  const [subs, starts, k, users, rRoster] = await Promise.all([be.listSubs(t.id), be.listStarts(t.id), be.getKey(t.id), be.listUsers(), loadRoster()]);
   const key = k ? k.key : null;
   const sBy = {}; subs.forEach(s => sBy[s.uid] = s);
   const stBy = {}; starts.forEach(s => stBy[s.uid] = s);
   users.sort((a, b) => a.name.localeCompare(b.name, 'kk'));
-  const rows = users.map(u => { const s = sBy[u.uid]; return {u, s, st: stBy[u.uid], sc: s && key ? scoreKey(key, s.a) : null}; });
-  const done = rows.filter(r => r.sc);
+  const rows = users.map(u => { const s = sBy[u.uid]; return {u, s, st: stBy[u.uid], sc: s && key ? scoreKey(key, s.a) : null, demo: isDemo(rRoster, u)}; });
+  const done = rows.filter(r => r.sc && !r.demo);
   const sel = h('select', {id: 'r-test', onchange: e => { localStorage.setItem('mo_admin_tid', e.target.value); show(); }}, ts.map(x => h('option', {value: x.id, selected: x.id === t.id}, x.title + ' · ' + fmtD(x.date))));
   const max = key ? maxFromKey(key) : 50;
   const avg = done.length ? done.reduce((a, r) => a + r.sc.total, 0) / done.length : null;
   const trs = rows.map(r => {
     const p = r.sc ? 100 * r.sc.total / r.sc.max : null;
     const mins = r.s && r.s.startedMs && r.s.submittedAt ? Math.max(1, Math.round((r.s.submittedAt - r.s.startedMs) / 60000)) : null;
-    return h('tr', {'data-name': r.u.name}, h('td', null, r.u.name),
+    return h('tr', {'data-name': r.u.name}, h('td', null, r.u.name, r.demo ? h('span', {class: 'small muted'}, ' · демо, есепке алынбайды') : null),
       h('td', null, r.st ? fmtDate(r.st.startedAt) : '—'), h('td', null, r.s ? fmtDate(r.s.submittedAt) : (r.st ? 'жұмыс үстінде' : '—')),
       h('td', {class: 'num'}, mins != null ? mins + ' мин' : ''),
       h('td', {class: 'num'}, r.sc ? h('span', {class: 'score ' + scoreCls(p)}, fmtN(r.sc.total) + '/' + r.sc.max) : (r.s ? 'кілт жоқ' : '')),
