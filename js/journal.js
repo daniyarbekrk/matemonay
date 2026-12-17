@@ -183,9 +183,13 @@ async function publish() {
 (async function () {
   try { be = await backend(); }
   catch (e) { document.body.append(el('div', {class: 'jg-ov'}, el('div', {class: 'jg-box'}, el('h2', null, 'Байланыс жоқ'), el('p', null, 'Сервермен байланыс орнатылмады: ' + errText(e))))); return; }
+  /* one entry link: everybody signs in on index.html; teacher is sent here automatically */
+  const sso = !be.mock || /[?&]sso=1/.test(location.search);
+  const toLogin = () => location.replace('index.html' + location.search);
   be.onAuth(async u => {
     if (u && u.uid === be.teacherUid) { overlay && overlay.remove(); overlay = null; if (!started) start(u); return; }
-    if (u) { await be.signOutUser(); showLogin('Бұл аккаунт мұғалім аккаунты емес.'); return; }
+    if (u) { if (sso) { toLogin(); return; } await be.signOutUser(); showLogin('Бұл аккаунт мұғалім аккаунты емес.'); return; }
+    if (sso) { toLogin(); return; }
     if (started) { location.reload(); return; }
     showLogin();
   });

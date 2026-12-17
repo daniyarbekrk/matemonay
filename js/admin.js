@@ -9,7 +9,7 @@ let be, user = null, tab = localStorage.getItem('mo_admin_tab') || 'students';
 function msg(text, cls) { const n = h('div', {class: cls || 'okmsg'}, text); return n; }
 function topbar() {
   return h('div', {class: 'top'}, h('div', {class: 'brand'}, h('i', null, 'Σ'), 'MatemOnay · мұғалім'),
-    h('div', {class: 'row'}, h('a', {class: 'btn sm', href: 'journal.html', id: 'to-journal'}, 'Журнал'), h('a', {class: 'btn sm quiet', href: 'index.html'}, 'Оқушы беті'), h('button', {class: 'btn sm quiet', onclick: () => be.signOutUser()}, 'Шығу')));
+    h('div', {class: 'row'}, h('a', {class: 'btn sm', href: 'journal.html', id: 'to-journal'}, 'Журнал'), h('button', {class: 'btn sm quiet', onclick: () => be.signOutUser()}, 'Шығу')));
 }
 function tabsBar() {
   const defs = [['students', 'Оқушылар'], ['tests', 'Тесттер'], ['results', 'Нәтижелер']];
@@ -320,10 +320,12 @@ async function resultsTab() {
 /* ============================================================ boot */
 (async function () {
   try { be = await backend(); } catch (e) { mount(app, h('div', {class: 'wrap'}, h('div', {class: 'err'}, 'Сервермен байланыс орнатылмады: ' + errText(e)))); return; }
+  const sso = !be.mock || /[?&]sso=1/.test(location.search);
+  const toLogin = () => location.replace('index.html' + location.search);
   be.onAuth(async u => {
     user = u;
-    if (!u) { loginView(); return; }
-    if (u.uid !== be.teacherUid) { await be.signOutUser(); loginView('Бұл аккаунт мұғалім аккаунты емес.'); return; }
+    if (!u) { if (sso) { toLogin(); return; } loginView(); return; }
+    if (u.uid !== be.teacherUid) { if (sso) { toLogin(); return; } await be.signOutUser(); loginView('Бұл аккаунт мұғалім аккаунты емес.'); return; }
     show();
   });
 })();

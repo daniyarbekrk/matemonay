@@ -365,11 +365,11 @@ function runTest(t, meta, startedMs) {
   be.onAuth(async u => {
     user = u; profile = null; stopTick(); document.onkeydown = null;
     if (!u) { loginView(); return; }
+    if (isTeacherUid(u.uid)) { loading('Журналға өтуде…'); location.replace('journal.html' + location.search); return; }
     loading();
     try { profile = await be.getUser(u.uid); } catch (e) { profile = null; }
     if (!profile) {
-      if (isTeacherUid(u.uid)) { page(topbar(), h('div', {class: 'card'}, h('h3', null, 'Бұл мұғалім аккаунты'), h('p', null, 'Журнал мен онлайн тесттерді басқару беттері бөлек.'), h('div', {class: 'row'}, h('a', {class: 'btn pri', href: 'journal.html'}, 'Журналға өту'), h('a', {class: 'btn', href: 'admin.html'}, 'Онлайн тесттер · аккаунттар')))); }
-      else page(topbar(), h('div', {class: 'err'}, 'Бұл аккаунт оқушылар тізімінде жоқ. Мұғалімге айтыңыз.'));
+      page(topbar(), h('div', {class: 'err'}, 'Бұл аккаунт оқушылар тізімінде жоқ. Мұғалімге айтыңыз.'));
       return;
     }
     home();
