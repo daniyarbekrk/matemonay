@@ -134,18 +134,45 @@ async function studentsTab(flash) {
 
 /* ============================================================ tests */
 async function testsTab() {
-  const [ts, manifest, mrows] = await Promise.all([be.listTests(), fetch('t/manifest.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : []).catch(() => []), be.store.list('m_tests').catch(() => [])]);
+  const [ts, manifest, mrows, uAll0] = await Promise.all([be.listTests(), fetch('t/manifest.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : []).catch(() => []), be.store.list('m_tests').catch(() => []), be.listUsers().catch(() => [])]);
+  const uAll = uAll0.slice().sort((x, y) => x.name.localeCompare(y.name, 'kk'));
   const mts = mrows.map(r => ({id: r.id, ...r.data})).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   ts.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const counts = {};
   await Promise.all(ts.map(async t => { try { const [s, st] = await Promise.all([be.listSubs(t.id), be.listStarts(t.id)]); counts[t.id] = {subs: s.length, starts: st.length}; } catch (e) { counts[t.id] = {subs: '?', starts: '?'}; } }));
   const chip = s => h('span', {class: 'chip ' + s}, s === 'open' ? 'ашық' : s === 'closed' ? 'жабық' : 'жоба');
-  const list = ts.map(t => h('div', {class: 'it', 'data-tid': t.id}, h('div', {class: 'sp'},
-    h('div', null, h('b', null, t.title), ' ', chip(t.status)),
-    h('div', {class: 'small muted'}, fmtD(t.date) + ' · ' + (t.durationMin || 90) + ' мин · бастаған: ' + counts[t.id].starts + ' · тапсырған: ' + counts[t.id].subs)),
-    t.status === 'draft' ? h('button', {class: 'btn pri sm', 'data-act': 'open', onclick: () => setStatus(t, 'open')}, 'Ашу') : null,
-    t.status === 'open' ? h('button', {class: 'btn warn sm', 'data-act': 'close', onclick: () => closeTest(t)}, 'Жабу (нәтиже ашылады)') : null,
-    t.status === 'closed' ? h('button', {class: 'btn sm', 'data-act': 'reopen', onclick: () => { if (confirm('Қайта ашсаңыз, оқушылар кілтті көре алмай қалады, ал кілтті бұрын көргендер бар. Жалғастырасыз ба?')) setStatus(t, 'open'); }}, 'Қайта ашу') : null));
+  const nameOf = uid => (uAll.find(u => u.uid === uid) || {}).name || '(жойылған аккаунт)';
+  const audText = t => (t.only && t.only.length) ? 'Кімге: тек ' + t.only.map(nameOf).join(', ') : 'Кімге: барлық оқушыға';
+  // audience picker: "all students" or only the chosen ones (students not chosen do not see the test at all)
+  const audPanel = (t, openAfter) => {
+    const cbs = uAll.map(u => h('label', {class: 'chk'}, h('input', {type: 'checkbox', 'data-uid': u.uid, checked: (t.only || []).includes(u.uid)}), ' ' + u.name));
+    const err = h('div');
+    const go = async all => {
+      const uids = all ? [] : cbs.map(l => l.firstChild).filter(i => i.checked).map(i => i.getAttribute('data-uid'));
+      if (!all && !uids.length) { err.replaceChildren(msg('Кемінде бір оқушыны белгілеңіз', 'err')); return; }
+      try { await be.saveTest(t.id, openAfter ? {only: uids, status: 'open'} : {only: uids}); show(); } catch (e) { err.replaceChildren(msg(errText(e), 'err')); }
+    };
+    return h('div', {class: 'aud', style: 'display:none', 'data-aud': t.id},
+      h('div', {class: 'small muted'}, uAll.length ? 'Тек белгіленген оқушылар тестті көреді және тапсыра алады:' : 'Алдымен «Оқушылар» бөлімінде аккаунт жасаңыз.'),
+      h('div', {class: 'audlist'}, cbs), err,
+      h('div', {class: 'row', style: 'margin-top:8px'},
+        h('button', {class: 'btn pri sm', 'data-act': openAfter ? 'open-sel' : 'aud-save', onclick: () => go(false)}, openAfter ? 'Таңдалғандарға ашу' : 'Сақтау'),
+        openAfter ? null : h('button', {class: 'btn sm', 'data-act': 'aud-all', onclick: () => go(true)}, 'Барлығына ашу')));
+  };
+  const list = ts.map(t => {
+    const panel = audPanel(t, t.status === 'draft');
+    const tog = () => { panel.style.display = panel.style.display === 'none' ? '' : 'none'; };
+    return h('div', {class: 'it', 'data-tid': t.id}, h('div', {class: 'sp'},
+      h('div', null, h('b', null, t.title), ' ', chip(t.status)),
+      h('div', {class: 'small muted'}, fmtD(t.date) + ' · ' + (t.durationMin || 90) + ' мин · бастаған: ' + counts[t.id].starts + ' · тапсырған: ' + counts[t.id].subs),
+      t.status !== 'draft' ? h('div', {class: 'small muted', 'data-aud-line': t.id}, audText(t)) : null,
+      panel),
+      t.status === 'draft' ? h('button', {class: 'btn pri sm', 'data-act': 'open', onclick: () => { be.saveTest(t.id, {status: 'open', only: []}).then(show, e => alert(errText(e))); }}, 'Барлығына ашу') : null,
+      t.status === 'draft' ? h('button', {class: 'btn sm', 'data-act': 'open-some', onclick: tog}, 'Біреуге ашу…') : null,
+      t.status === 'open' ? h('button', {class: 'btn sm', 'data-act': 'aud', onclick: tog}, 'Кімге ашық: өзгерту') : null,
+      t.status === 'open' ? h('button', {class: 'btn warn sm', 'data-act': 'close', onclick: () => closeTest(t)}, 'Жабу (нәтиже ашылады)') : null,
+      t.status === 'closed' ? h('button', {class: 'btn sm', 'data-act': 'reopen', onclick: () => { if (confirm('Қайта ашсаңыз, оқушылар кілтті көре алмай қалады, ал кілтті бұрын көргендер бар. Жалғастырасыз ба?')) setStatus(t, 'open'); }}, 'Қайта ашу') : null);
+  });
   const sel = h('select', {id: 'f-pkg'}, manifest.map(m => h('option', {value: m.pkg}, m.title)));
   const title = h('input', {type: 'text', id: 'f-title', value: manifest[0] ? manifest[0].title : ''});
   const link = h('select', {id: 'f-link'}, h('option', {value: 'new'}, 'Журналда жаңа тест ашу (автоматты)'),
@@ -294,7 +321,8 @@ async function resultsTab() {
   const sBy = {}; subs.forEach(s => sBy[s.uid] = s);
   const stBy = {}; starts.forEach(s => stBy[s.uid] = s);
   users.sort((a, b) => a.name.localeCompare(b.name, 'kk'));
-  const rows = users.map(u => { const s = sBy[u.uid]; return {u, s, st: stBy[u.uid], sc: s && key ? scoreKey(key, s.a) : null, demo: isDemo(rRoster, u)}; });
+  const inAud = u => !t.only || !t.only.length || t.only.includes(u.uid) || !!sBy[u.uid];
+  const rows = users.filter(inAud).map(u => { const s = sBy[u.uid]; return {u, s, st: stBy[u.uid], sc: s && key ? scoreKey(key, s.a) : null, demo: isDemo(rRoster, u)}; });
   const done = rows.filter(r => r.sc && !r.demo);
   const sel = h('select', {id: 'r-test', onchange: e => { localStorage.setItem('mo_admin_tid', e.target.value); show(); }}, ts.map(x => h('option', {value: x.id, selected: x.id === t.id}, x.title + ' · ' + fmtD(x.date))));
   const max = key ? maxFromKey(key) : 50;

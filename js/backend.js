@@ -53,6 +53,7 @@ function mockBackend() {
     async createStart(tid, uid) {
       refresh(); if (me() !== uid || !S.users[uid]) deny();
       if (S.starts[sid(tid, uid)]) deny();
+      { const t0 = S.tests[tid]; if (t0 && t0.only && t0.only.length && !t0.only.includes(uid)) deny(); }
       S.starts[sid(tid, uid)] = {tid, uid, startedAt: Date.now()}; save(); return clone(S.starts[sid(tid, uid)]);
     },
     async listStarts(tid) { refresh(); if (!isT()) deny(); return Object.values(S.starts).filter(x => x.tid === tid).map(clone); },
@@ -60,6 +61,7 @@ function mockBackend() {
     async submit(tid, uid, d) {
       refresh(); const t = S.tests[tid];
       if (me() !== uid || !S.users[uid] || !t || t.status !== 'open') deny();
+      if (t.only && t.only.length && !t.only.includes(uid)) deny();
       if (S.subs[sid(tid, uid)]) deny();
       S.subs[sid(tid, uid)] = {...clone(d), tid, uid, submittedAt: Date.now()}; save();
     },

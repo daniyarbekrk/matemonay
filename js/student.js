@@ -51,7 +51,9 @@ async function home() {
   stopTick(); loading();
   try {
     const [ts, subs, pub] = await Promise.all([be.listTests(), be.listMySubs(user.uid), be.store.get('pub', user.uid).catch(() => null)]);
-    tests = ts.filter(t => t.status === 'open' || t.status === 'closed').sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    // a test opened for chosen students only (t.only = list of uids) is invisible for everyone else
+    const allowed = t => !t.only || !t.only.length || t.only.includes(user.uid);
+    tests = ts.filter(t => (t.status === 'open' || t.status === 'closed') && allowed(t)).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     const subBy = {}; subs.forEach(s => subBy[s.tid] = s);
     const starts = {};
     await Promise.all(tests.filter(t => t.status === 'open' && !subBy[t.id]).map(async t => { try { starts[t.id] = await be.getStart(t.id, user.uid); } catch (e) {} }));
