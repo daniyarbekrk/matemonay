@@ -117,3 +117,9 @@ details.dt{border:1px solid var(--line);border-radius:12px;padding:10px 12px;mar
 details.dt summary{cursor:pointer;list-style:none;font-size:15px}
 details.dt summary::-webkit-details-marker{display:none}
 details.dt .dtb{margin-top:10px}
+
+/* audience picker (admin → tests) */
+.aud{margin-top:8px;padding:10px 12px;background:#f5f7fb;border:1px solid var(--line);border-radius:12px}
+.audlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 14px;margin-top:8px}
+.chk{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+.chk input{width:auto;margin:0}
