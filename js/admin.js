@@ -150,6 +150,7 @@ async function testsTab() {
     const go = async all => {
       const uids = all ? [] : cbs.map(l => l.firstChild).filter(i => i.checked).map(i => i.getAttribute('data-uid'));
       if (!all && !uids.length) { err.replaceChildren(msg('Кемінде бір оқушыны белгілеңіз', 'err')); return; }
+      if (openAfter && t.status === 'closed' && !confirm('Қайта ашсаңыз, оқушылар кілтті көре алмай қалады, ал кілтті бұрын көргендер бар. Жалғастырасыз ба?')) return;
       try { await be.saveTest(t.id, openAfter ? {only: uids, status: 'open'} : {only: uids}); show(); } catch (e) { err.replaceChildren(msg(errText(e), 'err')); }
     };
     return h('div', {class: 'aud', style: 'display:none', 'data-aud': t.id},
@@ -160,7 +161,7 @@ async function testsTab() {
         openAfter ? null : h('button', {class: 'btn sm', 'data-act': 'aud-all', onclick: () => go(true)}, 'Барлығына ашу')));
   };
   const list = ts.map(t => {
-    const panel = audPanel(t, t.status === 'draft');
+    const panel = audPanel(t, t.status === 'draft' || t.status === 'closed');
     const tog = () => { panel.style.display = panel.style.display === 'none' ? '' : 'none'; };
     return h('div', {class: 'it', 'data-tid': t.id}, h('div', {class: 'sp'},
       h('div', null, h('b', null, t.title), ' ', chip(t.status)),
@@ -171,7 +172,8 @@ async function testsTab() {
       t.status === 'draft' ? h('button', {class: 'btn sm', 'data-act': 'open-some', onclick: tog}, 'Біреуге ашу…') : null,
       t.status === 'open' ? h('button', {class: 'btn sm', 'data-act': 'aud', onclick: tog}, 'Кімге ашық: өзгерту') : null,
       t.status === 'open' ? h('button', {class: 'btn warn sm', 'data-act': 'close', onclick: () => closeTest(t)}, 'Жабу (нәтиже ашылады)') : null,
-      t.status === 'closed' ? h('button', {class: 'btn sm', 'data-act': 'reopen', onclick: () => { if (confirm('Қайта ашсаңыз, оқушылар кілтті көре алмай қалады, ал кілтті бұрын көргендер бар. Жалғастырасыз ба?')) setStatus(t, 'open'); }}, 'Қайта ашу') : null);
+      t.status === 'closed' ? h('button', {class: 'btn sm', 'data-act': 'reopen-some', onclick: tog}, 'Біреуге қайта ашу…') : null,
+      t.status === 'closed' ? h('button', {class: 'btn sm', 'data-act': 'reopen', onclick: () => { if (confirm('Қайта ашсаңыз, оқушылар кілтті көре алмай қалады, ал кілтті бұрын көргендер бар. Жалғастырасыз ба?')) be.saveTest(t.id, {status: 'open', only: []}).then(show, e => alert(errText(e))); }}, 'Барлығына қайта ашу') : null);
   });
   const sel = h('select', {id: 'f-pkg'}, manifest.map(m => h('option', {value: m.pkg}, m.title)));
   const title = h('input', {type: 'text', id: 'f-title', value: manifest[0] ? manifest[0].title : ''});
